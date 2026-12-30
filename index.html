@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>League of Legends Item Search</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Roboto:wght@400;500;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #0a1428 0%, #0d1b2a 50%, #1b263b 100%);
+            color: #c8aa6e;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 30px 20px;
+            background: linear-gradient(135deg, rgba(10, 20, 40, 0.8), rgba(27, 38, 59, 0.8));
+            border: 2px solid #c8aa6e;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(200, 170, 110, 0.3);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(200, 170, 110, 0.1) 0%, transparent 70%);
+            animation: pulse 4s ease-in-out infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+        
+        .header h1 {
+            font-family: 'Cinzel', serif;
+            font-size: 3em;
+            font-weight: 700;
+            background: linear-gradient(90deg, #f0e6d2 0%, #c8aa6e 50%, #f0e6d2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 20px rgba(200, 170, 110, 0.5);
+            margin-bottom: 10px;
+            position: relative;
+            z-index: 1;
+        }
+        
+        .header p {
+            color: #a09b8c;
+            font-size: 1.1em;
+            position: relative;
+            z-index: 1;
+        }
+        
+        .search-section {
+            margin-bottom: 30px;
+            background: rgba(10, 20, 40, 0.6);
+            padding: 25px;
+            border-radius: 8px;
+            border: 1px solid #785a28;
+        }
+        
+        .search-box {
+            position: relative;
+            margin-bottom: 20px;
+        }
+        
+        .search-input {
+            width: 100%;
+            padding: 15px 50px 15px 20px;
+            font-size: 1.1em;
+            background: rgba(27, 38, 59, 0.8);
+            border: 2px solid #785a28;
+            border-radius: 6px;
+            color: #f0e6d2;
+            transition: all 0.3s ease;
+        }
+        
+        .search-input:focus {
+            outline: none;
+            border-color: #c8aa6e;
+            box-shadow: 0 0 15px rgba(200, 170, 110, 0.3);
+        }
+        
+        .search-input::placeholder {
+            color: #5b6572;
+        }
+        
+        .search-icon {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #c8aa6e;
+            font-size: 1.3em;
+        }
+        
+        .filters {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        
+        .filter-group {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        
+        .filter-label {
+            color: #c8aa6e;
+            font-weight: 500;
+            font-size: 0.95em;
+        }
+        
+        select {
+            padding: 8px 12px;
+            background: rgba(27, 38, 59, 0.9);
+            border: 1px solid #785a28;
+            border-radius: 4px;
+            color: #f0e6d2;
+            font-size: 0.95em;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        select:hover {
+            border-color: #c8aa6e;
+        }
+        
+        select:focus {
+            outline: none;
+            border-color: #c8aa6e;
+            box-shadow: 0 0 10px rgba(200, 170, 110, 0.2);
+        }
+        
+        .items-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .item-card {
+            background: linear-gradient(135deg, rgba(10, 20, 40, 0.9), rgba(27, 38, 59, 0.9));
+            border: 2px solid #785a28;
+            border-radius: 8px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .item-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(200, 170, 110, 0.1), transparent);
+            transition: left 0.5s ease;
+        }
+        
+        .item-card:hover {
+            border-color: #c8aa6e;
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(200, 170, 110, 0.3);
+        }
+        
+        .item-card:hover::before {
+            left: 100%;
+        }
+        
+        .item-header {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            align-items: flex-start;
+        }
+        
+        .item-icon {
+            width: 64px;
+            height: 64px;
+            border: 2px solid #c8aa6e;
+            border-radius: 6px;
+            flex-shrink: 0;
+            box-shadow: 0 0 10px rgba(200, 170, 110, 0.3);
+        }
+        
+        .item-info {
+            flex: 1;
+        }
+        
+        .item-name {
+            font-family: 'Cinzel', serif;
+            font-size: 1.3em;
+            font-weight: 600;
+            color: #f0e6d2;
+            margin-bottom: 5px;
+        }
+        
+        .item-gold {
+            color: #c8aa6e;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .gold-icon {
+            color: #ffd700;
+        }
+        
+        .item-stats {
+            margin: 12px 0;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        
+        .stat {
+            color: #5bc0de;
+            margin: 3px 0;
+        }
+        
+        .item-description {
+            color: #d0d0d0;
+            font-size: 0.9em;
+            line-height: 1.7;
+            margin-top: 10px;
+            border-top: 1px solid #785a28;
+            padding-top: 10px;
+        }
+
+        .description-line {
+            margin-bottom: 6px;
+            line-height: 1.5;
+        }
+
+        .description-line:last-child {
+            margin-bottom: 0;
+        }
+
+        .passive-label {
+            color: #ff6b6b;
+            font-weight: 600;
+        }
+
+        .active-label {
+            color: #5bc0de;
+            font-weight: 600;
+        }
+
+        .unique-label {
+            color: #e67e22;
+            font-weight: 600;
+        }
+
+        .mythic-label {
+            color: #9b59b6;
+            font-weight: 600;
+        }
+
+        .aura-label {
+            color: #95e1d3;
+            font-weight: 600;
+        }
+
+        .stat-highlight {
+            color: #5bc0de;
+            font-weight: 500;
+        }
+        
+        .item-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        
+        .tag {
+            background: rgba(120, 90, 40, 0.4);
+            color: #c8aa6e;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            border: 1px solid #785a28;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            font-size: 1.3em;
+            color: #c8aa6e;
+        }
+        
+        .no-results {
+            text-align: center;
+            padding: 60px 20px;
+            color: #a09b8c;
+            font-size: 1.2em;
+        }
+        
+        .stats-badge {
+            display: inline-block;
+            background: rgba(91, 192, 222, 0.2);
+            color: #5bc0de;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            margin-right: 8px;
+            margin-bottom: 4px;
+        }
+
+        .result-count {
+            color: #a09b8c;
+            font-size: 0.95em;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        function App() {
+            const [items, setItems] = useState([]);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [loading, setLoading] = useState(true);
+            const [sortBy, setSortBy] = useState('name');
+            const [filterTag, setFilterTag] = useState('all');
+            const [version, setVersion] = useState('');
+
+            useEffect(() => {
+                fetchItems();
+            }, []);
+
+            async function fetchItems() {
+                try {
+                    const versionRes = await fetch('https://ddragon.leagueoflegends.com/api/versions.json');
+                    const versions = await versionRes.json();
+                    const latestVersion = versions[0];
+                    setVersion(latestVersion);
+
+                    const itemsRes = await fetch(`https://ddragon.leagueoflegends.com/cdn/${latestVersion}/data/en_US/item.json`);
+                    const data = await itemsRes.json();
+                    
+                    const itemsArray = Object.entries(data.data)
+                        .map(([id, item]) => ({
+                            id,
+                            ...item,
+                            imageUrl: `https://ddragon.leagueoflegends.com/cdn/${latestVersion}/img/item/${id}.png`
+                        }))
+                        .filter(item => 
+                            item.gold.total > 0 && 
+                            !item.name.includes('Quick Charge') &&
+                            item.maps && item.maps['11'] !== false
+                        );
+                    
+                    setItems(itemsArray);
+                    setLoading(false);
+                } catch (error) {
+                    console.error('Error fetching items:', error);
+                    setLoading(false);
+                }
+            }
+
+            const allTags = useMemo(() => {
+                const tags = new Set();
+                items.forEach(item => {
+                    if (item.tags) {
+                        item.tags.forEach(tag => tags.add(tag));
+                    }
+                });
+                return Array.from(tags).sort();
+            }, [items]);
+
+            function semanticSearch(item, query) {
+                const q = query.toLowerCase();
+                const searchableText = `
+                    ${item.name} 
+                    ${item.plaintext || ''} 
+                    ${item.description || ''}
+                    ${(item.tags || []).join(' ')}
+                `.toLowerCase();
+
+                if (searchableText.includes(q)) return true;
+
+                const semanticMap = {
+                    'energized': ['energized', 'statikk', 'stormrazor', 'voltaic'],
+                    'crit': ['critical', 'crit', 'strike'],
+                    'lifesteal': ['lifesteal', 'life steal', 'vamp'],
+                    'spell vamp': ['omnivamp', 'spell vamp'],
+                    'on hit': ['on-hit', 'onhit', 'hit effects', 'on hit'],
+                    'on-hit': ['on-hit', 'onhit', 'hit effects', 'on hit'],
+                    'onhit': ['on-hit', 'onhit', 'hit effects', 'on hit'],
+                    'magic pen': ['magic penetration', 'magic pen'],
+                    'armor pen': ['armor penetration', 'lethality', 'armor pen'],
+                    'movement': ['movement', 'speed', 'ms', 'move'],
+                    'active': ['active', 'use:'],
+                    'tenacity': ['tenacity', 'crowd control reduction'],
+                    'slow': ['slow', 'slows'],
+                    'shield': ['shield', 'barrier'],
+                    'heal': ['heal', 'healing', 'regeneration', 'regen'],
+                    'dash': ['dash', 'blink'],
+                    'stealth': ['stealth', 'invisibility', 'invisible'],
+                };
+
+                for (const [key, synonyms] of Object.entries(semanticMap)) {
+                    if (synonyms.some(syn => q.includes(syn))) {
+                        if (synonyms.some(syn => searchableText.includes(syn))) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+
+            function getStatValue(item, statKey) {
+                if (!item.stats) return 0;
+                return item.stats[statKey] || 0;
+            }
+
+            const filteredItems = useMemo(() => {
+                let result = items;
+
+                if (filterTag !== 'all') {
+                    result = result.filter(item => 
+                        item.tags && item.tags.includes(filterTag)
+                    );
+                }
+
+                if (searchQuery) {
+                    result = result.filter(item => semanticSearch(item, searchQuery));
+                }
+
+                result = [...result].sort((a, b) => {
+                    switch (sortBy) {
+                        case 'name':
+                            return a.name.localeCompare(b.name);
+                        case 'price-low':
+                            return a.gold.total - b.gold.total;
+                        case 'price-high':
+                            return b.gold.total - a.gold.total;
+                        case 'ad':
+                            return getStatValue(b, 'FlatPhysicalDamageMod') - getStatValue(a, 'FlatPhysicalDamageMod');
+                        case 'ap':
+                            return getStatValue(b, 'FlatMagicDamageMod') - getStatValue(a, 'FlatMagicDamageMod');
+                        case 'health':
+                            return getStatValue(b, 'FlatHPPoolMod') - getStatValue(a, 'FlatHPPoolMod');
+                        case 'armor':
+                            return getStatValue(b, 'FlatArmorMod') - getStatValue(a, 'FlatArmorMod');
+                        case 'mr':
+                            return getStatValue(b, 'FlatSpellBlockMod') - getStatValue(a, 'FlatSpellBlockMod');
+                        case 'as':
+                            return getStatValue(b, 'PercentAttackSpeedMod') - getStatValue(a, 'PercentAttackSpeedMod');
+                        case 'crit':
+                            return getStatValue(b, 'FlatCritChanceMod') - getStatValue(a, 'FlatCritChanceMod');
+                        case 'ms':
+                            return getStatValue(b, 'PercentMovementSpeedMod') - getStatValue(a, 'PercentMovementSpeedMod');
+                        case 'mana':
+                            return getStatValue(b, 'FlatMPPoolMod') - getStatValue(a, 'FlatMPPoolMod');
+                        case 'lifesteal':
+                            return getStatValue(b, 'PercentLifeStealMod') - getStatValue(a, 'PercentLifeStealMod');
+                        case 'haste':
+                            return getStatValue(b, 'AbilityHaste') - getStatValue(a, 'AbilityHaste');
+                        case 'lethality':
+                            return getStatValue(b, 'FlatArmorPen') - getStatValue(a, 'FlatArmorPen');
+                        case 'omnivamp':
+                            return getStatValue(b, 'Omnivamp') - getStatValue(a, 'Omnivamp');
+                        default:
+                            return 0;
+                    }
+                });
+
+                return result;
+            }, [items, searchQuery, sortBy, filterTag]);
+
+            function formatDescription(html) {
+                if (!html) return [];
+
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = html;
+                
+                let text = tempDiv.textContent || tempDiv.innerText || '';
+                text = text.trim();
+                
+                // First, add spaces before numbers that directly follow letters (e.g., "Health50" -> "Health 50")
+                text = text.replace(/([a-zA-Z])(\d)/g, '$1 $2');
+                
+                // Add spaces before capital letters that follow lowercase (e.g., "HasteUnmake" -> "Haste Unmake")
+                text = text.replace(/([a-z])([A-Z])/g, '$1 $2');
+                
+                const lines = [];
+                
+                // Enhanced stat pattern that handles both regular numbers and percentages
+                // Matches: "45 Attack Damage", "30% Attack Speed", "4% Move Speed", etc.
+                const statPattern = /\d+\.?\d*%?\s+(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/g;
+                
+                let lastIndex = 0;
+                const matches = [];
+                let match;
+                
+                // Collect all stat matches
+                while ((match = statPattern.exec(text)) !== null) {
+                    matches.push({
+                        text: match[0].trim(),
+                        start: match.index,
+                        end: match.index + match[0].length
+                    });
+                }
+                
+                // Add stats and text between them
+                for (let i = 0; i < matches.length; i++) {
+                    const currentMatch = matches[i];
+                    
+                    // Add any text before this stat
+                    if (currentMatch.start > lastIndex) {
+                        const beforeText = text.substring(lastIndex, currentMatch.start).trim();
+                        if (beforeText) {
+                            // Split this text by sentences
+                            const sentences = beforeText.split(/(?<=[.!?])\s+/);
+                            lines.push(...sentences.filter(s => s.trim()));
+                        }
+                    }
+                    
+                    // Add the stat itself
+                    lines.push(currentMatch.text);
+                    lastIndex = currentMatch.end;
+                }
+                
+                // Get any remaining text after the last stat
+                if (lastIndex < text.length) {
+                    const remaining = text.substring(lastIndex).trim();
+                    if (remaining) {
+                        // Split remaining text by sentences
+                        const sentences = remaining.split(/(?<=[.!?])\s+/);
+                        lines.push(...sentences.filter(s => s.trim()));
+                    }
+                }
+                
+                // If we didn't find any stats, just split by sentences
+                if (lines.length === 0) {
+                    const sentences = text.split(/(?<=[.!?])\s+|\n+/);
+                    lines.push(...sentences.filter(s => s.trim()));
+                }
+                
+                return lines.map((line, index) => {
+                    let formattedLine = line;
+                    let label = null;
+                    let labelClass = '';
+
+                    // Check for various passive/active patterns
+                    if (line.match(/^(UNIQUE Passive|Passive|PASSIVE)/i)) {
+                        label = 'PASSIVE';
+                        labelClass = 'passive-label';
+                        formattedLine = line.replace(/^(UNIQUE Passive|Passive|PASSIVE)[:\s-]*/i, '');
+                    } else if (line.match(/^(UNIQUE Active|Active|ACTIVE)/i)) {
+                        label = 'ACTIVE';
+                        labelClass = 'active-label';
+                        formattedLine = line.replace(/^(UNIQUE Active|Active|ACTIVE)[:\s-]*/i, '');
+                    } else if (line.match(/^(UNIQUE|Unique)/i)) {
+                        label = 'UNIQUE';
+                        labelClass = 'unique-label';
+                        formattedLine = line.replace(/^(UNIQUE|Unique)[:\s-]*/i, '');
+                    } else if (line.match(/^(Mythic Passive|MYTHIC)/i)) {
+                        label = 'MYTHIC';
+                        labelClass = 'mythic-label';
+                        formattedLine = line.replace(/^(Mythic Passive|MYTHIC)[:\s-]*/i, '');
+                    } else if (line.match(/^(Aura|AURA)/i)) {
+                        label = 'AURA';
+                        labelClass = 'aura-label';
+                        formattedLine = line.replace(/^(Aura|AURA)[:\s-]*/i, '');
+                    }
+
+                    return { line: formattedLine, label, labelClass, key: index };
+                });
+            }
+
+            function formatStats(stats) {
+                if (!stats) return [];
+                
+                const statMap = {
+                    FlatPhysicalDamageMod: 'Attack Damage',
+                    FlatMagicDamageMod: 'Ability Power',
+                    FlatHPPoolMod: 'Health',
+                    FlatMPPoolMod: 'Mana',
+                    FlatArmorMod: 'Armor',
+                    FlatSpellBlockMod: 'Magic Resist',
+                    PercentAttackSpeedMod: 'Attack Speed',
+                    PercentMovementSpeedMod: 'Movement Speed',
+                    FlatCritChanceMod: 'Critical Strike',
+                    PercentLifeStealMod: 'Life Steal',
+                    AbilityHaste: 'Ability Haste',
+                    FlatArmorPen: 'Lethality',
+                    Omnivamp: 'Omnivamp',
+                };
+
+                return Object.entries(stats).map(([key, value]) => {
+                    const name = statMap[key] || key;
+                    let displayValue = value;
+                    
+                    if (key.startsWith('Percent') && !key.includes('LifeSteal')) {
+                        displayValue = `${(value * 100).toFixed(0)}%`;
+                    } else if (key === 'PercentLifeStealMod' || key === 'Omnivamp') {
+                        displayValue = `${(value * 100).toFixed(0)}%`;
+                    } else {
+                        displayValue = Math.round(value);
+                    }
+                    
+                    return { name, value: displayValue };
+                });
+            }
+
+            if (loading) {
+                return (
+                    <div className="app-container">
+                        <div className="loading">⚔️ Loading Items from the Rift...</div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="app-container">
+                    <header className="header">
+                        <h1>⚔️ Item Codex ⚔️</h1>
+                        <p>Advanced Item Search for League of Legends</p>
+                    </header>
+
+                    <div className="search-section">
+                        <div className="search-box">
+                            <input
+                                type="text"
+                                className="search-input"
+                                placeholder="Search items... (e.g., 'energized', 'on-hit', 'crit')"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                            <span className="search-icon">🔍</span>
+                        </div>
+
+                        <div className="filters">
+                            <div className="filter-group">
+                                <label className="filter-label">Sort by:</label>
+                                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                                    <option value="name">Name</option>
+                                    <option value="price-low">Price (Low to High)</option>
+                                    <option value="price-high">Price (High to Low)</option>
+                                    <optgroup label="Offensive Stats">
+                                        <option value="ad">Attack Damage</option>
+                                        <option value="ap">Ability Power</option>
+                                        <option value="as">Attack Speed</option>
+                                        <option value="crit">Critical Strike</option>
+                                        <option value="lethality">Lethality</option>
+                                        <option value="lifesteal">Life Steal</option>
+                                        <option value="omnivamp">Omnivamp</option>
+                                    </optgroup>
+                                    <optgroup label="Defensive Stats">
+                                        <option value="health">Health</option>
+                                        <option value="armor">Armor</option>
+                                        <option value="mr">Magic Resist</option>
+                                    </optgroup>
+                                    <optgroup label="Utility Stats">
+                                        <option value="haste">Ability Haste</option>
+                                        <option value="mana">Mana</option>
+                                        <option value="ms">Movement Speed</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+
+                            <div className="filter-group">
+                                <label className="filter-label">Category:</label>
+                                <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)}>
+                                    <option value="all">All Items</option>
+                                    {allTags.map(tag => (
+                                        <option key={tag} value={tag}>{tag}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {searchQuery && (
+                            <div className="result-count">
+                                Found {filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''}
+                            </div>
+                        )}
+                    </div>
+
+                    {filteredItems.length === 0 ? (
+                        <div className="no-results">
+                            No items found matching your search.
+                        </div>
+                    ) : (
+                        <div className="items-grid">
+                            {filteredItems.map(item => (
+                                <div key={item.id} className="item-card">
+                                    <div className="item-header">
+                                        <img 
+                                            src={item.imageUrl} 
+                                            alt={item.name} 
+                                            className="item-icon"
+                                        />
+                                        <div className="item-info">
+                                            <div className="item-name">{item.name}</div>
+                                            <div className="item-gold">
+                                                <span className="gold-icon">💰</span>
+                                                {item.gold.total}g
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {item.stats && Object.keys(item.stats).length > 0 && (
+                                        <div className="item-stats">
+                                            {formatStats(item.stats).map((stat, idx) => (
+                                                <div key={idx} className="stat">
+                                                    <span className="stats-badge">+{stat.value}</span>
+                                                    {stat.name}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {item.plaintext && (
+                                        <div style={{ color: '#c8aa6e', fontSize: '0.9em', marginBottom: '8px', fontStyle: 'italic' }}>
+                                            {item.plaintext}
+                                        </div>
+                                    )}
+
+                                    {item.description && (
+                                        <div className="item-description">
+                                            {formatDescription(item.description).map(({ line, label, labelClass, key }) => (
+                                                <div key={key} className="description-line">
+                                                    {label && <span className={labelClass}>{label}: </span>}
+                                                    {line}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {item.tags && item.tags.length > 0 && (
+                                        <div className="item-tags">
+                                            {item.tags.map(tag => (
+                                                <span key={tag} className="tag">{tag}</span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
