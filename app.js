@@ -1,10 +1,11 @@
 "use strict";
-/* Item Codex. Riot's Data Dragon has every item of the newest patch. This file picks the ones of a normal Summoner's Rift
-   game, reads Riot's text, and searches, filters and sorts.
+/* Item Codex. Riot's Data Dragon has every item of the newest patch. This file picks the ones the chosen game mode sells,
+   reads Riot's text, and searches, filters and sorts.
    1. Riot's data   2. the search   3. the cards   4. the page */
 
 const RIOT = "https://ddragon.leagueoflegends.com";
-let items = [];                 // sorted by name
+let riot;                       // Riot's file of all items, and its patch
+let items = [];                 // the chosen mode's, sorted by name
 let byId = new Map();
 
 /* ------------------------------------------------ 1. Riot's data */
@@ -18,24 +19,61 @@ async function getJSON(address) {
 async function loadItems() {
   const [patch] = await getJSON(`${RIOT}/api/versions.json`);
   const { data } = await getJSON(`${RIOT}/cdn/${patch}/data/en_US/item.json`);
-  items = pickItems(data).map(([id, item]) => readItem(id, item, patch)).sort((a, b) => a.name.localeCompare(b.name));
-  byId = new Map(items.map(item => [item.id, item]));
-  for (const item of items) item.into = items.filter(other => other.from.includes(item.id) || item.into.includes(other.id));
+  riot = { patch, data, modes: new Map() };
   return patch;
 }
 
-/* The file mixes all game modes. An item of a normal game has a short id (the long ones are other modes' own versions, at other
-   prices) and is sold, or is what a sold item turns into (Manamune becomes Muramana). */
-const OTHER_MODES = ["2051", "3112", "3177", "3184", "2141"];        // these pass all that: four Guardian's items and Cappa Juice
+/* A mode's items are read when it is first chosen, and kept. */
+function useMode(name) {
+  let found = riot.modes.get(name);
+  if (!found) {
+    const list = pickItems(riot.data, MODES[name]).map(([id, item]) => readItem(id, item, riot.patch)).sort((a, b) => a.name.localeCompare(b.name));
+    // a recipe can name another mode's version of an item (Arena's Fimbulwinter names the rift's Winter's Approach)
+    const named = new Map(list.map(item => [item.name, item.id])), listed = new Set(list.map(item => item.id));
+    const here = id => listed.has(id) ? id : named.get(riot.data[id]?.name) ?? id;
+    for (const item of list) [item.from, item.into] = [item.from.map(here), item.into.map(here)];
+    for (const item of list) item.into = list.filter(other => other.from.includes(item.id) || item.into.includes(other.id));
+    found = { list, ids: new Map(list.map(item => [item.id, item])) };
+    riot.modes.set(name, found);
+  }
+  ({ list: items, ids: byId } = found);
+}
 
-function pickItems(data) {
-  const mapsOf = item => Object.values(item.maps ?? {}).filter(Boolean).length;
+/* Riot's file mixes all game modes, and only says which maps an item is on. That isn't what a shop sells: many items exist in
+   several versions under their own ids, and ARAM has no Doran's items though Riot puts them on its map. So each mode has a rule
+   of its own, checked against the game's shop lists of patch 16.24: CommunityDragon,
+   latest/game/data/maps/shipping. A rule takes a sold item on its map; "own" starts the ids of the mode's own versions, which win
+   over another item of the same name. */
+const short = id => id.length <= 4;                                  // the long ids are other modes' own versions
+const retro = id => id.startsWith("77");                             // the items as they were years ago
+const GUARDIANS = ["2051", "3112", "3177", "3184"];
+const DORANS = ["1054", "1055", "1056", "1086", "1120"];
+const BOOT_UPGRADES = ["3168", "3170", "3171", "3172", "3173", "3174", "3175"];
+const SUPPORT_ITEMS = ["3865", "3866", "3867", "3869", "3870", "3871", "3876", "3877"];
+const CAPPA_JUICE = "2141";
+
+const rift = id => short(id) && !GUARDIANS.includes(id) && id !== CAPPA_JUICE;
+const MODES = {
+  sr: { map: 11, takes: rift },
+  aram: { map: 12, own: "12", takes: id => (short(id) || id === "126697") && ![...DORANS, "3363", "3039", "6032"].includes(id) },
+  mayhem: { map: 12, own: "12", takes: id => !retro(id) && ![...DORANS, "3363", "223084"].includes(id) },
+  arena: { map: 30, own: "22", takes: () => true },
+  swiftplay: { map: 11, own: "32", takes: id => (short(id) || id.startsWith("32")) && ![...DORANS, ...BOOT_UPGRADES, CAPPA_JUICE].includes(id) },
+  urf: { map: 11, takes: id => (rift(id) && !SUPPORT_ITEMS.includes(id)) || id === CAPPA_JUICE },
+  classic: { map: 453, takes: id => retro(id) || ["2530", "3040", "3042", "3330", "3599", "3600"].includes(id) },
+  "mayhem-classic": { map: 12, takes: id => retro(id) || id === "223084" || id === "3330" },
+};
+
+/* Sold, or what a sold item turns into (Manamune becomes Muramana). */
+function pickItems(data, { map, own, takes }) {
+  const worth = ([id, item]) => own && !short(id) && id.startsWith(own) ? Infinity : Object.values(item.maps).filter(Boolean).length;
   const picked = new Map();
-  for (const [id, item] of Object.entries(data)) {
+  for (const entry of Object.entries(data)) {
+    const [id, item] = entry;
     const sold = item.inStore !== false || item.specialRecipe;
-    if (id.length > 4 || !item.maps?.[11] || !item.name || !sold || OTHER_MODES.includes(id)) continue;
-    const twin = picked.get(item.name)?.[1];                        // the same name twice: the normal one is on more maps
-    if (!twin || mapsOf(item) > mapsOf(twin)) picked.set(item.name, [id, item]);
+    if (!item.maps?.[map] || !item.name || !sold || !takes(id)) continue;
+    const twin = picked.get(item.name);                             // the same name twice
+    if (!twin || worth(entry) > worth(twin)) picked.set(item.name, entry);
   }
   return [...picked.values()];
 }
@@ -58,7 +96,7 @@ const NICKNAMES = {
 
 function readItem(id, raw, patch) {
   const { description = "", plaintext = "", colloq = "", tags = [], gold = {} } = raw;    // (should one ever be missing)
-  const { stats, effects } = readText(description);
+  const { stats, effects } = fillHoles(id, readText(description), patch);
   const usable = effects.some(e => e.active && e.name !== "Consume");
   const allTags = [...tags, ...stats.map(s => s.name), ...(usable ? ["Active"] : [])];    // (Riot forgets some tags)
   const item = {
@@ -105,9 +143,26 @@ function readText(description) {
   return { stats, effects };
 }
 
-/* The text without markup. Where Riot's data misses a number ("for  seconds", "by %"), it gets a question mark. */
+/* The text without markup. Where Riot's data misses a number ("for  seconds", "by %"), it leaves a mark. */
 function plain(html) {
-  return html.replace(/<[^>]+>/g, "").replace(/(\w) {2,}(?=\w)/g, "$1 ? ").replace(/(^|\s)%/g, "$1?%").replace(/\s+/g, " ").trim();
+  return html.replace(/<[^>]+>/g, "").replace(/(\w) {2,}(?=\w)/g, `$1 ${HOLE} `).replace(/(^|\s)%/g, `$1${HOLE}%`).replace(/\s+/g, " ").trim();
+}
+
+/* The missing numbers are in numbers.js, worked out from the game's files by tools/numbers.mjs: a list per item, in the order
+   of the holes. A hole gets a question mark if it has no number there, or if the list is of an older patch. */
+const HOLE = "\u0001";
+const holeTexts = ({ stats, effects }) => [...stats.map(s => s.name), ...effects.flatMap(e => e.text ?? [e.name, e.note])];
+
+function fillHoles(id, read, patch) {
+  const holes = holeTexts(read).join("").split(HOLE).length - 1;
+  const known = NUMBERS.patch === patch && NUMBERS.items[id]?.length === holes ? NUMBERS.items[id] : [];
+  let next = 0;                                                     // (a number brings its own % sign)
+  const fill = text => text.replace(/\u0001(%?)/g, (_, sign) => known[next++] ?? `?${sign}`);
+  for (const stat of read.stats) stat.name = fill(stat.name);
+  for (const effect of read.effects) {
+    for (const key of ["text", "name", "note"]) if (effect[key]) effect[key] = fill(effect[key]);
+  }
+  return read;
 }
 
 /* Riot's one-liners are often older than the item. Riot changes items, or gives the number of an old one to a new one: Terminus
@@ -268,8 +323,8 @@ function makeLink(item) {
 
 /* ------------------------------------------------ 4. the page */
 
-const [search, sort, category, count, grid, message, patchNote] =
-  ["search", "sort", "category", "count", "items", "message", "patch"].map(id => document.getElementById(id));
+const [search, mode, sort, category, count, grid, message, patchNote] =
+  ["search", "mode", "sort", "category", "count", "items", "message", "patch"].map(id => document.getElementById(id));
 
 function show() {
   if (!items.length) return;                                        // still loading, or it failed
@@ -284,6 +339,7 @@ let saving = 0;
 function saveSearch(how, cardId = null) {
   clearTimeout(saving);
   const state = new URLSearchParams();
+  if (mode.value !== "sr") state.set("mode", mode.value);
   if (search.value.trim()) state.set("q", search.value.trim());
   if (sort.value !== "match") state.set("sort", sort.value);
   if (category.value) state.set("category", category.value);
@@ -291,12 +347,34 @@ function saveSearch(how, cardId = null) {
 }
 function restoreSearch() {
   search.value = new URLSearchParams(location.search).get("q") ?? "";
+  restoreMenu(mode);
   restoreMenu(sort);
   restoreMenu(category);
 }
 function restoreMenu(menu) {
   menu.value = new URLSearchParams(location.search).get(menu.id) ?? menu.options[0].value;
   if (menu.selectedIndex < 0) menu.selectedIndex = 0;               // (something in the address that isn't in the menu)
+}
+
+/* The chosen mode's items, and the categories they have. */
+function openMode() {
+  useMode(mode.value);
+  learnPhrases();
+  const chosen = category.value;
+  const categories = [...new Set(items.flatMap(item => item.categories))].sort();
+  category.replaceChildren(category.options[0], ...categories.map(name => new Option(name)));
+  category.value = categories.includes(chosen) ? chosen : "";
+}
+
+/* The mode played last is chosen again. An address that names a search says which mode it means, so it wins. */
+function rememberMode() {
+  try { localStorage.setItem("mode", mode.value); } catch {}          // (storage can be switched off)
+}
+function recallMode() {
+  if (location.search) return;
+  try { mode.value = localStorage.getItem("mode") ?? "sr"; } catch {}
+  if (mode.selectedIndex < 0) mode.value = "sr";
+  if (mode.value !== "sr") saveSearch("replaceState");
 }
 
 function goTo(id, fromId) {
@@ -333,15 +411,17 @@ async function start() {
     message.replaceChildren("Couldn't load the items from Riot's server.", again);
     return;
   }
-  learnPhrases();
-  const categories = [...new Set(items.flatMap(item => item.categories))].sort();
-  category.append(...categories.map(name => new Option(name)));
+  openMode();
   restoreMenu(category);
   show();
 }
 
-for (const control of [search, sort, category]) {
+for (const control of [search, mode, sort, category]) {
   control.addEventListener("input", () => {
+    if (control === mode) {
+      rememberMode();
+      if (riot) openMode();
+    }
     show();
     clearTimeout(saving);
     saving = setTimeout(saveSearch, 400, "replaceState");           // (Safari allows only so many changes of the address)
@@ -357,10 +437,15 @@ grid.addEventListener("click", e => {
 });
 addEventListener("popstate", e => {
   restoreSearch();
+  if (riot) {
+    openMode();
+    restoreMenu(category);                                          // (its menu has just been filled)
+  }
   show();
   const card = byId.get(e.state)?.card;
   if (card?.isConnected) returnTo(card); else scrollTo(0, 0);
 });
 
 restoreSearch();
+recallMode();
 start();

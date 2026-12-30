@@ -14,6 +14,7 @@
 <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/roboto.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script src="numbers.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,19 @@
     <span class="search-icon" aria-hidden="true">🔍</span>
   </div>
   <div class="filters">
+    <div class="filter-group">
+      <label class="filter-label" for="mode">Mode:</label>
+      <select id="mode">
+        <option value="sr">Summoner's Rift</option>
+        <option value="aram">ARAM</option>
+        <option value="mayhem">ARAM: Mayhem</option>
+        <option value="arena">Arena</option>
+        <option value="swiftplay">Swiftplay</option>
+        <option value="urf">URF</option>
+        <option value="classic">Classic Rift</option>
+        <option value="mayhem-classic">ARAM: Mayhem Classic-ish</option>
+      </select>
+    </div>
     <div class="filter-group">
       <label class="filter-label" for="sort">Sort by:</label>
       <select id="sort">
@@ -80,7 +94,7 @@
 </main>
 
 <footer class="footer">
-  <p><span id="patch"></span> A question mark in a text is a number that Riot's data leaves out.</p>
+  <p><span id="patch"></span> Numbers that Riot's descriptions leave out are taken from the game's files; a range grows with level, and a question mark is a number that isn't known.</p>
   <p>Item Codex isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
   <p>Item Codex was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
 </footer>
