@@ -96,7 +96,7 @@ const NICKNAMES = {
 
 function readItem(id, raw, patch) {
   const { description = "", plaintext = "", colloq = "", tags = [], gold = {} } = raw;    // (should one ever be missing)
-  const { stats, effects } = fillHoles(id, readText(description), patch);
+  const { stats, effects } = readText(description);
   const usable = effects.some(e => e.active && e.name !== "Consume");
   const allTags = [...tags, ...stats.map(s => s.name), ...(usable ? ["Active"] : [])];    // (Riot forgets some tags)
   const item = {
@@ -143,26 +143,9 @@ function readText(description) {
   return { stats, effects };
 }
 
-/* The text without markup. Where Riot's data misses a number ("for  seconds", "by %"), it leaves a mark. */
+/* The text without markup. Where Riot's data misses a number ("for  seconds", "by %"), it gets a question mark. */
 function plain(html) {
-  return html.replace(/<[^>]+>/g, "").replace(/(\w) {2,}(?=\w)/g, `$1 ${HOLE} `).replace(/(^|\s)%/g, `$1${HOLE}%`).replace(/\s+/g, " ").trim();
-}
-
-/* The missing numbers are in numbers.js, worked out from the game's files by tools/numbers.mjs: a list per item, in the order
-   of the holes. A hole gets a question mark if it has no number there, or if the list is of an older patch. */
-const HOLE = "\u0001";
-const holeTexts = ({ stats, effects }) => [...stats.map(s => s.name), ...effects.flatMap(e => e.text ?? [e.name, e.note])];
-
-function fillHoles(id, read, patch) {
-  const holes = holeTexts(read).join("").split(HOLE).length - 1;
-  const known = NUMBERS.patch === patch && NUMBERS.items[id]?.length === holes ? NUMBERS.items[id] : [];
-  let next = 0;                                                     // (a number brings its own % sign)
-  const fill = text => text.replace(/\u0001(%?)/g, (_, sign) => known[next++] ?? `?${sign}`);
-  for (const stat of read.stats) stat.name = fill(stat.name);
-  for (const effect of read.effects) {
-    for (const key of ["text", "name", "note"]) if (effect[key]) effect[key] = fill(effect[key]);
-  }
-  return read;
+  return html.replace(/<[^>]+>/g, "").replace(/(\w) {2,}(?=\w)/g, "$1 ? ").replace(/(^|\s)%/g, "$1?%").replace(/\s+/g, " ").trim();
 }
 
 /* Riot's one-liners are often older than the item. Riot changes items, or gives the number of an old one to a new one: Terminus
