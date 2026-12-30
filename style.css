@@ -1,0 +1,133 @@
+/* League's dark blue and gold. Cinzel for names, Roboto for the rest: Google Fonts' files for Latin letters, all weights in one.
+   index.html asks for the same two early. */
+@font-face { font-family: Cinzel; font-weight: 400 900; font-display: swap; src: url(fonts/cinzel.woff2) format("woff2"); }
+@font-face { font-family: Roboto; font-weight: 100 900; font-display: swap; src: url(fonts/roboto.woff2) format("woff2"); }
+:root {
+  color-scheme: dark;
+  --gold: #c8aa6e; --bronze: #785a28; --cream: #f0e6d2; --text: #d0d0d0; --muted: #a09b8c; --blue: #5bc0de;
+  --panel: rgba(27, 38, 59, .8);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  min-height: 100vh; overflow-x: hidden;
+  background: linear-gradient(135deg, #0a1428 0%, #0d1b2a 50%, #1b263b 100%); color: var(--gold);
+  font-family: Roboto, sans-serif; -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.app-container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+main { min-height: 100vh; }                                         /* so that nothing jumps when the items arrive or a search finds few */
+
+/* ------------------------------------------------ the top */
+.header {
+  position: relative; overflow: hidden; margin-bottom: 40px; padding: 30px 20px; text-align: center;
+  background: linear-gradient(135deg, rgba(10, 20, 40, .8), var(--panel));
+  border: 2px solid var(--gold); border-radius: 10px; box-shadow: 0 0 30px rgba(200, 170, 110, .3);
+}
+.header::before {
+  content: ""; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+  background: radial-gradient(circle, rgba(200, 170, 110, .1) 0%, transparent 70%);
+  animation: pulse 4s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: .5; }
+  50% { transform: scale(1.1); opacity: .8; }
+}
+.header h1 {
+  position: relative; margin-bottom: 10px; font: 700 clamp(24px, 7.8vw, 48px) Cinzel, serif;
+  background: linear-gradient(90deg, var(--cream) 0%, var(--gold) 50%, var(--cream) 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 20px rgba(200, 170, 110, .5);
+}
+.header p { position: relative; color: var(--muted); font-size: 1.1em; }
+
+/* ------------------------------------------------ the search */
+.search-section { margin-bottom: 30px; padding: 25px; background: rgba(10, 20, 40, .6); border: 1px solid var(--bronze); border-radius: 8px; }
+.search-box { position: relative; margin-bottom: 20px; }
+.search-input {
+  width: 100%; padding: 15px 50px 15px 20px; font-size: 1.1em; color: var(--cream); text-overflow: ellipsis; -webkit-appearance: none; appearance: none;
+  background: var(--panel); border: 2px solid var(--bronze); border-radius: 6px; transition: border-color .3s, box-shadow .3s;
+}
+.search-input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 15px rgba(200, 170, 110, .3); }
+.search-input::placeholder { color: #7f8997; opacity: 1; }
+.search-icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); font-size: 1.3em; pointer-events: none; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 15px; }
+.filter-group { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.filter-label { color: var(--gold); font-weight: 500; font-size: .95em; white-space: nowrap; }
+select {
+  min-width: 0; padding: 8px 12px; font-size: .95em; color: var(--cream); cursor: pointer;
+  background: #1b263b; border: 1px solid var(--bronze); border-radius: 4px; transition: border-color .2s, box-shadow .2s;
+}
+select:hover { border-color: var(--gold); }
+select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 10px rgba(200, 170, 110, .2); }
+.result-count { min-height: 1.2em; margin-top: 15px; color: var(--muted); font-size: .95em; }
+
+.message { padding: 60px 20px; text-align: center; color: var(--muted); font-size: 1.2em; }
+.message:empty { display: none; }
+.again { display: block; margin: 20px auto 0; padding: 10px 20px; color: var(--cream); background: #1b263b; border: 1px solid var(--bronze); border-radius: 4px; }
+.again:hover { border-color: var(--gold); }
+
+/* ------------------------------------------------ the cards */
+.items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 20px; }
+.item-card {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 20px; cursor: pointer;
+  background: linear-gradient(135deg, rgba(10, 20, 40, .9), rgba(27, 38, 59, .9));
+  border: 2px solid var(--bronze); border-radius: 8px; transition: border-color .3s, transform .3s, box-shadow .3s;
+  scroll-margin: 20px; content-visibility: auto; contain-intrinsic-size: auto 450px;    /* cards off the screen are skipped: keeps typing quick on a phone */
+}
+.item-card::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(200, 170, 110, .1), transparent); transform: translateX(-100%); transition: transform .5s;
+}
+.whole .item-card { content-visibility: visible; }
+.item-card.open { border-color: var(--gold); }
+@media (hover: hover) {
+  .item-card:hover { border-color: var(--gold); transform: translateY(-5px); box-shadow: 0 10px 30px rgba(200, 170, 110, .3); }
+  .item-card:hover::before { transform: translateX(100%); }
+}
+.item-header { display: flex; align-items: flex-start; gap: 15px; margin-bottom: 15px; }
+.item-icon { flex: none; border: 2px solid var(--gold); border-radius: 6px; box-shadow: 0 0 10px rgba(200, 170, 110, .3); }
+.item-info { flex: 1; min-width: 0; padding-right: 20px; }
+.item-info h2 { margin-bottom: 5px; font: 600 1.3em Cinzel, serif; }
+.item-name { color: var(--cream); text-align: left; overflow-wrap: anywhere; }
+.item-name::after {                                                 /* the little arrow: there is more */
+  content: ""; position: absolute; top: 26px; right: 22px; width: 8px; height: 8px;
+  border: solid var(--bronze); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s, border-color .3s;
+}
+.item-card:hover .item-name::after, .open .item-name::after { border-color: var(--gold); }
+.open .item-name::after { transform: translateY(4px) rotate(225deg); }
+.item-gold { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.item-stats { margin: 12px 0; padding: 10px; background: rgba(0, 0, 0, .3); border-radius: 4px; font-size: .9em; }
+.stat { margin: 3px 0; color: var(--blue); }
+.stats-badge { display: inline-block; margin: 0 8px 4px 0; padding: 2px 8px; background: rgba(91, 192, 222, .2); border-radius: 4px; font-size: .85em; }
+.item-summary { margin-bottom: 8px; font-size: .9em; font-style: italic; }
+.item-description { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bronze); color: var(--text); font-size: .9em; }
+.description-line { margin-bottom: 6px; font-size: 1em; line-height: 1.5; }
+.description-line:last-child { margin-bottom: 0; }
+.effect-name { color: var(--cream); font-weight: 600; }
+.active-label { color: var(--blue); }
+.item-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tag { padding: 4px 10px; background: rgba(120, 90, 40, .4); border: 1px solid var(--bronze); border-radius: 12px; font-size: .8em; }
+.item-recipe { margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--bronze); font-size: .9em; }
+.recipe-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.recipe-row + .recipe-row { margin-top: 10px; }
+.recipe-row .filter-label { flex-basis: 100%; }
+.recipe-item { line-height: 0; border: 1px solid var(--bronze); border-radius: 4px; overflow: hidden; }
+.recipe-item:hover { border-color: var(--gold); }
+
+/* ------------------------------------------------ the bottom */
+.footer { max-width: 900px; margin: 50px auto 10px; text-align: center; color: var(--muted); font-size: .8em; line-height: 1.6; }
+
+@media (max-width: 600px) {
+  .header { margin-bottom: 20px; padding: 18px 14px; }
+  .header p { font-size: .95em; }
+  .search-section { margin-bottom: 20px; padding: 16px; }
+}
+@media (max-width: 350px) {
+  .app-container { padding: 12px; }
+  .item-info { padding-right: 16px; }
+  .item-info h2 { font-size: 1.1em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
