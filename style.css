@@ -105,6 +105,7 @@ select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 10px rg
 .description-line { margin-bottom: 6px; font-size: 1em; line-height: 1.5; }
 .description-line:last-child { margin-bottom: 0; }
 .effect-name { color: var(--cream); font-weight: 600; }
+.side-note { margin-bottom: 3px; color: var(--muted); font-size: .92em; }
 .active-label { color: var(--blue); }
 .item-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tag { padding: 4px 10px; background: rgba(120, 90, 40, .4); border: 1px solid var(--bronze); border-radius: 12px; font-size: .8em; }
@@ -114,6 +115,7 @@ select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 10px rg
 .recipe-row .filter-label { flex-basis: 100%; }
 .recipe-item { line-height: 0; border: 1px solid var(--bronze); border-radius: 4px; overflow: hidden; }
 .recipe-item:hover { border-color: var(--gold); }
+.sell-price { margin-top: 10px; color: var(--muted); }
 
 /* ------------------------------------------------ the bottom */
 .footer { max-width: 900px; margin: 50px auto 10px; text-align: center; color: var(--muted); font-size: .8em; line-height: 1.6; }

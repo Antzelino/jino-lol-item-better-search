@@ -27,7 +27,7 @@ async function loadItems() {
 function useMode(name) {
   let found = riot.modes.get(name);
   if (!found) {
-    const list = pickItems(riot.data, MODES[name]).map(([id, item]) => readItem(id, item, riot.patch)).sort((a, b) => a.name.localeCompare(b.name));
+    const list = pickItems(riot.data, MODES[name]).map(([id, item]) => readItem(id, item, name)).sort((a, b) => a.name.localeCompare(b.name));
     // a recipe can name another mode's version of an item (Arena's Fimbulwinter names the rift's Winter's Approach)
     const named = new Map(list.map(item => [item.name, item.id])), listed = new Set(list.map(item => item.id));
     const here = id => listed.has(id) ? id : named.get(riot.data[id]?.name) ?? id;
@@ -94,18 +94,19 @@ const NICKNAMES = {
   "Plated Steelcaps": "tabi", "Rod of Ages": "roa", "Sorcerer's Shoes": "sorcs",
 };
 
-function readItem(id, raw, patch) {
+function readItem(id, raw, mode) {
   const { description = "", plaintext = "", colloq = "", tags = [], gold = {} } = raw;    // (should one ever be missing)
-  const { stats, effects } = readText(description);
+  const { stats, effects } = readText(fullText(id, description, mode));
   const usable = effects.some(e => e.active && e.name !== "Consume");
   const allTags = [...tags, ...stats.map(s => s.name), ...(usable ? ["Active"] : [])];    // (Riot forgets some tags)
   const item = {
     id, stats, effects,
     name: raw.name,
     summary: checkSummary(plaintext, stats, effects),
-    icon: `${RIOT}/cdn/${patch}/img/item/${id}.png`,
+    icon: `${RIOT}/cdn/${riot.patch}/img/item/${id}.png`,
     price: gold.total,
     combine: raw.from ? gold.base : 0,
+    sell: gold.sell,
     champion: raw.requiredChampion === "FiddleSticks" ? "Fiddlesticks" : raw.requiredChampion,
     categories: [...new Set(allTags.map(inWords))],
     from: raw.from ?? (raw.specialRecipe ? [String(raw.specialRecipe)] : []),
@@ -121,7 +122,8 @@ function readItem(id, raw, patch) {
 }
 
 /* Riot writes: <stats>36 Attack Damage<br>…</stats><br><passive>Spellblade</passive><br>After using an Ability, …
-   That becomes stats {name, value} and effects: {name, note, active} for a passive or active, {text} for what it does. */
+   That becomes stats {name, value} and effects: {name, note, active} for a passive or active, {text} for what it does,
+   {text, rule} for a side note. */
 function readText(description) {
   const [statText, effectText] = description.includes("</stats>") ? description.split("</stats>") : ["", description];
   const stats = [], effects = [];
@@ -138,7 +140,7 @@ function readText(description) {
       if (last?.active && last.name === "ACTIVE") effects.pop();                                         // the real name follows
       effects.push({ name: plain(title).replace(/:$/, ""), note: isNote && !text.startsWith("(0s") ? text : "", active: kind === "active" });
     }
-    if (text && !isNote) effects.push({ text });
+    if (text && !isNote) effects.push({ text, rule: line.startsWith("<rules>") });
   }
   return { stats, effects };
 }
@@ -146,6 +148,25 @@ function readText(description) {
 /* The text without markup. Where Riot's data misses a number ("for  seconds", "by %"), it gets a question mark. */
 function plain(html) {
   return html.replace(/<[^>]+>/g, "").replace(/(\w) {2,}(?=\w)/g, "$1 ? ").replace(/(^|\s)%/g, "$1?%").replace(/\s+/g, " ").trim();
+}
+
+/* Riot's file leaves out many numbers, most cooldowns, and what differs from mode to mode. So what an item does comes from
+   texts.js, which tools/texts.mjs writes from the game's own files. If Riot has changed the item's description since, Riot's
+   newer text is shown instead. */
+const GAME_TEXTS = typeof TEXTS === "undefined" ? { items: {} } : TEXTS;
+
+function fullText(id, description, mode) {
+  const [of, text, inMode] = GAME_TEXTS.items[id] ?? [];
+  if (of !== fingerprint(description)) return description;
+  const full = inMode?.[mode] ?? text;                              // (it has stats of its own where Riot's are missing)
+  return full.startsWith("<stats>") ? full : (description.match(/.*<\/stats>/s)?.[0] ?? "") + full;
+}
+
+/* A short number for a text, to see if it is still the same (FNV-1a). */
+function fingerprint(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(36);
 }
 
 /* Riot's one-liners are often older than the item. Riot changes items, or gives the number of an old one to a new one: Terminus
@@ -267,8 +288,8 @@ function makeCard(item) {
   return card;
 }
 
-function makeEffect({ text, name, note, active }) {
-  if (text) return make("p", "description-line", text);
+function makeEffect({ text, rule, name, note, active }) {
+  if (text) return make("p", `description-line${rule ? " side-note" : ""}`, text);
   const line = make("h3", "description-line effect-name");
   if (!active) line.append(name);
   else if (/^(active|consume)/i.test(name)) line.append(make("span", "active-label", name));
@@ -292,6 +313,7 @@ function makeRecipe(item) {
   if (from.length) recipe.append(row("Built from:", from, item.combine ? `+ ${item.combine}g` : ""));
   if (item.into.length) recipe.append(row("Builds into:", item.into));
   if (!recipe.childElementCount) recipe.append("Doesn't build from or into other items.");
+  if (item.sell) recipe.append(make("p", "sell-price", `Sells for ${item.sell}g.`));
   return recipe;
 }
 
@@ -385,7 +407,8 @@ function returnTo(card) {
 async function start() {
   message.textContent = "⚔️ Loading Items from the Rift...";
   try {
-    patchNote.textContent = `Items of patch ${await loadItems()}.`;
+    const patch = await loadItems(), { patch: textPatch } = GAME_TEXTS;
+    patchNote.textContent = `Items of patch ${patch}.${textPatch && textPatch !== patch ? ` Their effects are from patch ${textPatch}.` : ""}`;
   } catch (error) {
     console.error(error);
     const again = make("button", "again", "Try again");
