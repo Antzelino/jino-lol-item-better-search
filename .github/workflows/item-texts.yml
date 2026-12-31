@@ -1,0 +1,43 @@
+# Keeps texts.js up to date by itself: every 6 hours GitHub runs tools/texts.mjs, and if any item's text has changed
+# (a new patch), it commits the new file and has the page published again. If something breaks, GitHub sends an email.
+name: Update item texts
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:        # the "Run workflow" button on GitHub
+
+permissions:
+  contents: write           # to commit texts.js
+  pages: write              # to publish the page
+
+concurrency: item-texts     # never two at once
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: node tools/texts.mjs
+      - run: node --check texts.js
+
+      - name: Commit and publish, if anything changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- texts.js; then
+            echo "Nothing new."
+            exit 0
+          fi
+          patch=$(sed -n 's/^const TEXTS = { patch: "\([^"]*\)".*/\1/p' texts.js)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update item texts to patch $patch" -- texts.js
+          git push
+          # Pages doesn't notice commits made by a workflow, so it has to be asked
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -78,14 +78,69 @@ function pickItems(data, { map, own, takes }) {
   return [...picked.values()];
 }
 
-/* Riot's tags and stats, in the words of the Category menu. Some mean the same. The others only need spaces: "AttackSpeed". */
+/* The categories of an item come from its stats and from what its text says it does. Riot's own tags are too often wrong: they
+   call Voltaic Cyclosword "Active". Several stats can go into one category. */
 const CATEGORIES = {
-  Damage: "Attack Damage", SpellDamage: "Ability Power", SpellBlock: "Magic Resist", CooldownReduction: "Ability Haste",
-  NonbootsMovement: "Move Speed", SpellVamp: "Omnivamp", OnHit: "On-Hit", GoldPer: "Gold Income", Stealth: "Vision",
-  "Critical Strike Chance": "Critical Strike", "Critical Strike Damage": "Critical Strike", Lethality: "Armor Penetration",
-  "Base Health Regen": "Health Regen", "Base Mana Regen": "Mana Regen", "Gold Per 10 Seconds": "Gold Income",
+  "Critical Strike Chance": ["Critical Strike"], "Critical Strike Damage": ["Critical Strike"], Lethality: ["Armor Penetration"],
+  "Cooldown Reduction": ["Ability Haste"], "Adaptive Force": ["Adaptive Force", "Attack Damage", "Ability Power"],
+  "Base Health Regen": ["Health Regen"], "Health Regen per 5 seconds": ["Health Regen"],
+  "Base Mana Regen": ["Mana Regen"], "Mana Regen per 5 seconds": ["Mana Regen"], "Gold Per 10 Seconds": ["Gold Income"],
+  "Movement Speed": ["Move Speed"], Lifesteal: ["Life Steal"], "Physical Vamp": ["Life Steal"], "Spell Vamp": ["Omnivamp"], Spellvamp: ["Omnivamp"],
 };
-const inWords = tag => CATEGORIES[tag] ?? tag.replace(/([a-z])([A-Z])/g, "$1 $2");
+const categoriesOf = stat => CATEGORIES[stat] ?? [stat];
+
+/* A stat that a text gives: "Gain 30 Ultimate Ability Haste", "grants 10% Armor Penetration and Magic Penetration", "45 Move Speed".
+   Not one it only counts with, or takes from others: "10% of your Attack Damage", "reduce the Attack Speed of nearby champions". */
+const GIVEN = ["Ability Haste", "Cooldown Reduction", "Ability Power", "Attack Damage", "Adaptive Force", "Armor", "Magic Resist", "Attack Speed",
+  "Armor Penetration", "Lethality", "Magic Penetration", "Critical Strike Chance", "Health", "Mana", "Base Health Regen", "Health Regen",
+  "Base Mana Regen", "Mana Regen", "Life Steal", "Lifesteal", "Physical Vamp", "Omnivamp", "Spell Vamp", "Spellvamp", "Move Speed", "Movement Speed",
+  "Tenacity", "Heal and Shield Power"].map(stat => {
+  const words = `${stat}(?! (?:Regen|Penetration|damage))`, amount = "(?:#|[\\d.]+%?|your|and|or|,|of)", kind = "(?: (?:bonus|decaying|additional|Ultimate|Basic|max))*";
+  return [stat, new RegExp(`^[\\d.]+%? ${words}|\\b(?:gain|grant|increas(?!ed to)|enhanc|boost|random amounts)[^.]*?${amount}${kind},? ${words}`, "i")];
+});
+const NOT_YOURS = /minions? gain|super minion|grant berserk|% of your|can't gain mana|mana on-hit/i;
+
+/* What else a text can say, sentence by sentence: [category, what has to be there, what must not be]. */
+const SAID = [
+  ["Armor Penetration", /ignore[^.]* armor|reduces? (the target's|their) armor|shreds[^.]* armor/i],
+  ["Magic Penetration", /(ignore|shreds|reduces?|remove)[^.]* magic resist/i],
+  ["Critical Strike", /attacks?[^.]* critically strikes? for/i],
+  ["Ability Haste", /(ultimate|basic) haste/i],
+  ["Health Regen", /\bregenerat(es?|ing)\b|(restor\w*[^.]*\bhealth\b|\bheals?\b)[^.]*(per second|every \d|over [\d.#]+ ?s)/i, /when a champion/i],
+  ["Mana Regen", /(restor|regenerat|refund)[^.]*\bmana\b|grants?[^.]*(?<!max |bonus |current )\bmana\b/i, /lethal damage/i],
+  ["Move Speed", /steals[^.]* move speed|boosts[^.]* move speed/i],
+  ["On-Hit", /\bon-?hit\b|(?<!champion )\bon hit\b|next attack is enhanced/i],
+  ["Slow", /\bslow(s|ing)?\b/i, /effectiveness of slows|slowing effects|reduces the duration|removes? all|slowing or immobiliz|immobilizing or slowing/i],
+  ["Tenacity", /reduces the duration of stun|removes? all (crowd|debuffs|stuns)|ignore the next time you are immobiliz/i],
+  ["Vision", /\bwards?\b|\breveals?\b/i],
+  ["Gold Income", /gold per 10|\b(grants?|gain|bank|get)\b[^.]*\bgold\b/i, /gold reward/i],
+  ["Jungle", /\bsmite\b|damage dealt to monsters|damage to monsters on-hit/i],
+];
+const AURA = /burn nearby|of nearby (enem|champ)|nearby enem[^.]* take|per second to nearby|nearby enemies for [^.]* per second|nearby all(y|ies|ied)[^.]* gain|grants? nearby all|while near you|near your worthy|allies within/i;
+
+function findCategories(raw, stats, effects) {
+  const found = new Set(stats.flatMap(s => categoriesOf(s.name)));
+  let active = false;
+  for (const effect of effects) {
+    if (!effect.text) { active = effect.active; continue; }         // (what it does is in the texts after it)
+    const bare = effect.text.replace(/\((?!on-hit)(?:[^()]|\([^()]*\))*\)/gi, "#");                                  // "(20 + 30% bonus Armor)"
+    for (const sentence of bare.split(/(?<=[.!]) /)) {
+      if (!NOT_YOURS.test(sentence)) for (const [stat, given] of GIVEN) if (given.test(sentence)) categoriesOf(stat).forEach(c => found.add(c));
+      for (const [category, said, not] of SAID) if (said.test(sentence) && !not?.test(sentence)) found.add(category);
+      if (!active && AURA.test(sentence)) found.add("Aura");
+    }
+  }
+  if (effects.some(e => e.active && e.name !== "Consume")) found.add("Active");
+
+  // shelves of the shop: no text says these, so here Riot's word is needed
+  const { tags = [], from = [], gold = {} } = raw, isBoots = item => item?.tags?.includes("Boots");
+  if (isBoots(raw) || from.some(id => isBoots(riot.data?.[id]))) found.add("Boots");
+  if (tags.includes("Trinket")) found.add("Trinket").add("Vision");
+  if (tags.includes("Jungle")) found.add("Jungle");
+  if (tags.includes("Lane") && !(gold.total > 1000)) found.add("Lane");
+  if (raw.consumed || (tags.includes("Consumable") && !found.has("Vision"))) found.add("Consumable");      // (a Sightstone stays)
+  return [...found];
+}
 
 /* Riot's own nicknames (ie, bork, qss) come with the data. These are common ones it lacks. */
 const NICKNAMES = {
@@ -95,10 +150,8 @@ const NICKNAMES = {
 };
 
 function readItem(id, raw, mode) {
-  const { description = "", plaintext = "", colloq = "", tags = [], gold = {} } = raw;    // (should one ever be missing)
+  const { description = "", plaintext = "", colloq = "", gold = {} } = raw;    // (should one ever be missing)
   const { stats, effects } = readText(fullText(id, description, mode));
-  const usable = effects.some(e => e.active && e.name !== "Consume");
-  const allTags = [...tags, ...stats.map(s => s.name), ...(usable ? ["Active"] : [])];    // (Riot forgets some tags)
   const item = {
     id, stats, effects,
     name: raw.name,
@@ -108,7 +161,7 @@ function readItem(id, raw, mode) {
     combine: raw.from ? gold.base : 0,
     sell: gold.sell,
     champion: raw.requiredChampion === "FiddleSticks" ? "Fiddlesticks" : raw.requiredChampion,
-    categories: [...new Set(allTags.map(inWords))],
+    categories: findCategories(raw, stats, effects),
     from: raw.from ?? (raw.specialRecipe ? [String(raw.specialRecipe)] : []),
     into: raw.into ?? [],
   };

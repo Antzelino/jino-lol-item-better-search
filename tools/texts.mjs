@@ -1,6 +1,8 @@
 /* Writes texts.js: what every item does, in the words of the game's own tooltips, with the numbers worked out for each mode.
-   Riot's public file leaves many of them out. Run after each patch, from the project folder:  node tools/texts.mjs
-   It downloads about 60 MB from Riot and CommunityDragon. What it can't work out is listed at the end; add --all to read every text. */
+   Riot's public file leaves many of them out. GitHub runs this by itself every 6 hours
+   (.github/workflows/item-texts.yml). To run it here, from the project folder:  node tools/texts.mjs
+   It downloads about 60 MB from Riot and CommunityDragon. What it can't work out is listed at the end; add --all to read every text.
+   Last, it compares the page's items with the LoL Wiki and lists where the two disagree. Nothing of the wiki goes into the page. */
 
 import { readFileSync, writeFileSync } from "node:fs";
 import vm from "node:vm";
@@ -22,6 +24,13 @@ const { MODES, pickItems, fingerprint } = context.page;
 
 const [patch] = await getJSON(`${DDRAGON}/api/versions.json`);
 const game = `${COMMUNITY}/${patch.split(".").slice(0, 2).join(".")}/game`;             // the files of that same patch
+const folder = await fetch(`${game}/`);
+await folder.text();
+if (folder.status === 404) {                                        // (right after a patch; a later run finds them)
+  console.log(`CommunityDragon doesn't have the files of patch ${patch} yet, so texts.js is left as it was.`);
+  await new Promise(done => setTimeout(done, 300));                 // (Node on Windows crashes when it ends during a connection)
+  process.exit();
+}
 console.log(`Patch ${patch}, downloading...`);
 const [{ data }, bin, shared, companions, { entries: strings }] = await Promise.all([
   getJSON(`${DDRAGON}/cdn/${patch}/data/en_US/item.json`),
@@ -225,7 +234,7 @@ function tidy(line) {
   return line.replace(/<[^>]+>/g, "").replaceAll("&nbsp;", " ").replace(/Item performance differs for melee .*? users\.?|\(\s*\)/g, "").replace(/\s*\([^()]*\u0002[^()]*\)/g, "")      // (a number only the running game knows)
     .replace(/\s+/g, " ").replace(/ ([.,;:%])/g, "$1").replace(/\( /g, "(").replace(/(?<!\.)([.!?])\.$/, "$1")
     .replace(/\b(melee|ranged) (?=\1\b)/gi, "").replace(/\b(gain) \+ ?/gi, "$1 ")                       // (an icon in front of the same word)
-    .replace(/\(?([\d.]+)(?: - |–)([\d.]+)(?: by level\))? \(ally level\)/g, "($1–$2 by ally level)").replace(/ by level\)s\b/g, "s by level)")
+    .replace(/\(?([\d.]+)(?: - |–)([\d.]+)(?: by level\))? \(ally level\)/g, "($1–$2 by ally level)").replace(/ by level\)s\b/g, "s by level)").replace(/\(\(([^()]*)\) Cooldown\)/g, "($1 Cooldown)")
     .replace(/ for \d{5,} seconds/, "").trim();                     // (Riot's "25000 seconds" is: until it is used)
 }
 
@@ -322,3 +331,63 @@ ${rows.join("\n")}
 if (corrected.length) console.log(`\nStats that Riot's public file has wrong:\n${corrected.join("\n")}`);
 if (doubts.length) console.log(`\nTo look at ("?" is a value that can't be told):\n${doubts.join("\n")}`);
 console.log(`\nWrote texts.js: ${rows.length} items.`);
+
+/* ---------------------------------------------- a second opinion */
+
+/* The wiki is kept by hand, so either side can be the wrong one: each line is something to look at, not a mistake by itself. */
+const WIKI = "https://wiki.leagueoflegends.com/en-us/Module:ItemData/data?action=raw";
+const WIKI_STATS = {
+  ad: "Attack Damage", ap: "Ability Power", hp: "Health", armor: "Armor", mr: "Magic Resist", ah: "Ability Haste", lethality: "Lethality",
+  as: "Attack Speed", crit: "Critical Strike Chance", mana: "Mana", lifesteal: "Life Steal", omnivamp: "Omnivamp", tenacity: "Tenacity",
+};
+
+/* The page's items as a visitor gets them, by id. */
+function pageItems() {
+  const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const page = vm.createContext({ data, patch });
+  vm.runInContext(`${read("texts.js")}; ${read("app.js").split("/* ------------------------------------------------ 3.")[0]};
+    riot = { patch, data, modes: new Map() };
+    this.all = Object.keys(MODES).flatMap(mode => { useMode(mode); return items; });`, page);
+  const byId = new Map();
+  for (const item of page.all) if (!byId.has(item.id)) byId.set(item.id, item);
+  return byId;
+}
+
+const allTexts = new Map(rows.map(row => [row.match(/\d+/)[0], row]));                                      // (a cooldown can differ by mode)
+
+function compare(wiki, ours) {
+  const differ = [];
+  let compared = 0;
+  for (const entry of wiki.replaceAll("\r", "").split(/\n(?=(?: {4}|\t)\[")/)) {                          // (one item each)
+    const item = ours.get(entry.match(/\["id"\]\s*=\s*"?(\d+)/)?.[1]);
+    if (!item) continue;
+    compared++;
+    const say = (what, here, there) => differ.push(`${item.id} ${item.name}: ${what} ${here}, wiki ${there}`);
+    const price = Number(entry.match(/\["buy"\]\s*=\s*(\d+)/)?.[1]);
+    if (price && price !== item.price) say("price", item.price, price);
+    const statLines = entry.match(/\["stats"\]\s*=\s*\{(.*?)\n\s*\}/s)?.[1] ?? "";
+    for (const [key, name] of Object.entries(WIKI_STATS)) {
+      const there = Number(statLines.match(new RegExp(`\\["${key}"\\]\\s*=\\s*"?([\\d.]+)`))?.[1] ?? 0);
+      const here = parseFloat(item.stats.find(s => s.name === name)?.value ?? 0);
+      if (here !== there) say(name, here || "none", there || "none");
+    }
+    const yesNo = found => found ? "yes" : "no", uses = /\["(act\d?|consume)"\]\s*=/.test(entry);
+    const usable = item.effects.some(e => e.active);
+    if (usable !== uses) say("active", yesNo(usable), yesNo(uses));
+    // (only this way round: the wiki also says it of items whose text doesn't, like Doran's Shield)
+    if (item.categories.includes("On-Hit") && !/on-?hit/i.test(entry)) say("On-Hit", "yes", "no");
+    const inAllModes = allTexts.get(item.id) ?? "", numbers = (inAllModes.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    for (const [, seconds] of entry.matchAll(/\["cd"\]\s*=\s*"?([\d.]+)/g)) if (!numbers.includes(Number(seconds))) say("cooldown", "not in the text", `${seconds}s`);
+  }
+  return { compared, differ };
+}
+
+try {
+  const answer = await fetch(WIKI);
+  if (!answer.ok) throw new Error(`it answered ${answer.status}`);
+  const { compared, differ } = compare(await answer.text(), pageItems());
+  if (compared < 150) throw new Error(`only ${compared} items recognized. Has its data changed its shape?`);
+  console.log(`\nCompared ${compared} items with the LoL Wiki, ${differ.length} differences:\n${differ.join("\n")}`);
+} catch (error) {
+  console.log(`\nNot compared with the LoL Wiki: ${error.message}`);     // (texts.js is written either way)
+}
